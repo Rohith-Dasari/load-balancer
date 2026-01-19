@@ -45,14 +45,17 @@ async def health_checker(backend_pool):
         healthy = []
         for backend in BACKENDS:
             if await is_healthy(backend):
+                print("{backend} healthy")
                 healthy.append(backend)
+            else:
+                print("{backend} down")
         await backend_pool.set_backends(healthy)
         await asyncio.sleep(5)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.backend_pool = backend_pool = BackendPool(BACKENDS.copy())
+    app.state.backend_pool = BackendPool(BACKENDS.copy())
     task = asyncio.create_task(health_checker(app.state.backend_pool))
     yield
     task.cancel()
@@ -63,7 +66,7 @@ app = FastAPI(lifespan=lifespan)
 
 @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
 async def proxy(request: Request, path: str):
-    pool = request.app.state.backend
+    pool = request.app.state.backend_pool
     try:
         backend = await pool.get_next()
     except Exception:
